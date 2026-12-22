@@ -1,0 +1,570 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 1. MULTI-WORKSHOP & BRANCH ARCHITECTURE
+// ==========================================
+model Workshop {
+  id        String   @id @default(cuid())
+  name      String
+  code      String   @unique
+  gstNumber String?
+  phone     String?
+  email     String?
+  address   String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branches     Branch[]
+  users        User[]
+  customers    Customer[]
+  cannedJobs   CannedJob[]
+  spareParts   SparePart[]
+  suppliers    Supplier[]
+  expenses     Expense[]
+  auditLogs    AuditLog[]
+}
+
+model Branch {
+  id         String   @id @default(cuid())
+  workshopId String
+  name       String
+  code       String   @unique
+  city       String
+  address    String?
+  phone      String?
+  bayCount   Int      @default(6)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  workshop     Workshop      @relation(fields: [workshopId], references: [id], onDelete: Cascade)
+  users        User[]
+  appointments Appointment[]
+  jobCards     JobCard[]
+  invoices     Invoice[]
+  expenses     Expense[]
+}
+
+// ==========================================
+// 2. 9-ROLE RBAC & PERMISSION MANAGEMENT
+// ==========================================
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique // SUPER_ADMIN, WORKSHOP_ADMIN, WORKSHOP_MANAGER, SERVICE_ADVISOR, TECHNICIAN, QUALITY_INSPECTOR, INVENTORY_MANAGER, ACCOUNTANT, CUSTOMER
+  displayName String
+  description String?
+  isSystem    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  module      String   // dashboard, customers, vehicles, appointments, job_cards, estimates, quality_inspection, inventory, billing, reports, users, workshops, audit_logs
+  action      String   // view, create, edit, delete, approve, export, manage
+  description String?
+
+  rolePermissions RolePermission[]
+
+  @@unique([module, action])
+}
+
+model RolePermission {
+  id           String @id @default(cuid())
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+}
+
+model User {
+  id           String   @id @default(cuid())
+  workshopId   String?
+  branchId     String?
+  name         String
+  email        String   @unique
+  phone        String?
+  passwordHash String
+  skillCategory String? // For Technicians: Engine, Electrical, AC, Body, General
+  isActive     Boolean  @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workshop         Workshop?         @relation(fields: [workshopId], references: [id])
+  branch           Branch?           @relation(fields: [branchId], references: [id])
+  userRoles        UserRole[]
+  customerProfile  Customer?
+  assignedJobs     JobCard[]         @relation("TechnicianJobs")
+  advisedJobs      JobCard[]         @relation("AdvisorJobs")
+  stageLogs        JobStageLog[]
+  inspections      QualityInspection[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+  inventoryMoves   InventoryMovement[]
+}
+
+model UserRole {
+  id     String @id @default(cuid())
+  userId String
+  roleId String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+}
+
+// ==========================================
+// 3. CUSTOMERS & VEHICLES
+// ==========================================
+model Customer {
+  id         String   @id @default(cuid())
+  workshopId String
+  userId     String?  @unique
+  name       String
+  phone      String
+  email      String?
+  address    String?
+  city       String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  workshop     Workshop      @relation(fields: [workshopId], references: [id])
+  user         User?         @relation(fields: [userId], references: [id])
+  vehicles     Vehicle[]
+  appointments Appointment[]
+  jobCards     JobCard[]
+  invoices     Invoice[]
+  feedbacks    CustomerFeedback[]
+}
+
+model Vehicle {
+  id                 String   @id @default(cuid())
+  customerId         String
+  registrationNumber String   @unique
+  make               String
+  model              String
+  year               Int
+  fuelType           String   // Petrol, Diesel, CNG, Electric, Hybrid
+  vin                String?
+  color              String?
+  currentOdometer    Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  customer       Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  appointments   Appointment[]
+  jobCards       JobCard[]
+  serviceHistory ServiceHistory[]
+  reminders      ServiceReminder[]
+}
+
+// ==========================================
+// 4. APPOINTMENTS & BOOKINGS
+// ==========================================
+model Appointment {
+  id             String   @id @default(cuid())
+  branchId       String
+  customerId     String
+  vehicleId      String
+  serviceType    String   // Periodic Service, AC Service, Brake & Clutch, General Checkup, Running Repair
+  scheduledDate  DateTime
+  timeSlot       String   // e.g. "10:00 AM - 11:00 AM"
+  status         String   @default("PENDING") // PENDING, CONFIRMED, IN_SERVICE, COMPLETED, CANCELLED
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  branch   Branch    @relation(fields: [branchId], references: [id])
+  customer Customer  @relation(fields: [customerId], references: [id])
+  vehicle  Vehicle   @relation(fields: [vehicleId], references: [id])
+  jobCard  JobCard?
+}
+
+// ==========================================
+// 5. JOB CARDS, 9-STAGE TRACKING & PHOTOS
+// ==========================================
+// 9 Stages:
+// 1. VEHICLE_RECEIVED
+// 2. INITIAL_INSPECTION
+// 3. ESTIMATE_PREPARED
+// 4. AWAITING_APPROVAL
+// 5. REPAIR_IN_PROGRESS
+// 6. ADDITIONAL_REPAIR_REQUIRED
+// 7. QUALITY_INSPECTION
+// 8. READY_FOR_DELIVERY
+// 9. VEHICLE_DELIVERED
+model JobCard {
+  id                   String    @id @default(cuid())
+  jobNumber            String    @unique
+  branchId             String
+  customerId           String
+  vehicleId            String
+  appointmentId        String?   @unique
+  advisorId            String?
+  technicianId         String?
+  bayNumber            String?   // e.g. "Bay 1", "Bay 2"
+  currentStage         String    @default("VEHICLE_RECEIVED")
+  odometerIn           Int
+  fuelLevel            String    @default("50%")
+  complaints           String
+  existingDamages      String?
+  priority             String    @default("NORMAL") // NORMAL, HIGH, URGENT
+  trackingToken        String    @unique @default(cuid())
+  stageEnteredAt       DateTime  @default(now())
+  estimatedCompletion  DateTime?
+  completedAt          DateTime?
+  isDelayed            Boolean   @default(false)
+  delayReason          String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  branch               Branch                    @relation(fields: [branchId], references: [id])
+  customer             Customer                  @relation(fields: [customerId], references: [id])
+  vehicle              Vehicle                   @relation(fields: [vehicleId], references: [id])
+  appointment          Appointment?              @relation(fields: [appointmentId], references: [id])
+  advisor              User?                     @relation("AdvisorJobs", fields: [advisorId], references: [id])
+  technician           User?                     @relation("TechnicianJobs", fields: [technicianId], references: [id])
+  stageLogs            JobStageLog[]
+  inspectionItems      InspectionItem[]
+  photos               JobPhoto[]
+  estimates            Estimate[]
+  additionalRequests   AdditionalRepairRequest[]
+  qualityInspections   QualityInspection[]
+  partRequests         PartRequest[]
+  invoice              Invoice?
+  feedback             CustomerFeedback?
+}
+
+model JobStageLog {
+  id          String   @id @default(cuid())
+  jobCardId   String
+  stage       String
+  changedById String?
+  notes       String?
+  enteredAt   DateTime @default(now())
+
+  jobCard   JobCard @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  changedBy User?   @relation(fields: [changedById], references: [id])
+}
+
+model InspectionItem {
+  id        String  @id @default(cuid())
+  jobCardId String
+  category  String  // Engine, Brakes, Tyres, Battery, Lights, Suspension, Fluids
+  itemName  String
+  status    String  @default("OK") // OK, ATTENTION, REPLACE
+  notes     String?
+
+  jobCard JobCard @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+}
+
+model JobPhoto {
+  id         String   @id @default(cuid())
+  jobCardId  String
+  stage      String   // BEFORE, DURING, AFTER, ADDITIONAL_REPAIR, QUALITY_CHECK
+  caption    String?
+  imageUrl   String   // Data URL or uploaded path
+  uploadedAt DateTime @default(now())
+
+  jobCard JobCard @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 6. CANNED JOBS, ESTIMATES & ONE-TAP APPROVALS
+// ==========================================
+model CannedJob {
+  id          String   @id @default(cuid())
+  workshopId  String
+  name        String   // e.g., "Periodic Maintenance Service", "AC Gas & Filter Service"
+  description String?
+  category    String
+  isActive    Boolean  @default(true)
+
+  workshop Workshop        @relation(fields: [workshopId], references: [id])
+  items    CannedJobItem[]
+}
+
+model CannedJobItem {
+  id          String  @id @default(cuid())
+  cannedJobId String
+  itemType    String  // PART, LABOUR, SERVICE
+  name        String
+  quantity    Float   @default(1)
+  unitPrice   Float
+
+  cannedJob CannedJob @relation(fields: [cannedJobId], references: [id], onDelete: Cascade)
+}
+
+model Estimate {
+  id            String    @id @default(cuid())
+  jobCardId     String
+  version       Int       @default(1)
+  labourTotal   Float     @default(0)
+  partsTotal    Float     @default(0)
+  serviceTotal  Float     @default(0)
+  discount      Float     @default(0)
+  taxRate       Float     @default(18) // 18% GST
+  taxAmount     Float     @default(0)
+  grandTotal    Float     @default(0)
+  status        String    @default("DRAFT") // DRAFT, SENT, APPROVED, REJECTED, CLARIFICATION_REQUESTED
+  customerNotes String?
+  approvedAt    DateTime?
+  rejectedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  jobCard JobCard        @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  items   EstimateItem[]
+}
+
+model EstimateItem {
+  id          String  @id @default(cuid())
+  estimateId  String
+  itemType    String  // PART, LABOUR, SERVICE
+  sparePartId String?
+  description String
+  quantity    Float   @default(1)
+  unitPrice   Float
+  totalPrice  Float
+
+  estimate  Estimate   @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  sparePart SparePart? @relation(fields: [sparePartId], references: [id])
+}
+
+model AdditionalRepairRequest {
+  id            String    @id @default(cuid())
+  jobCardId     String
+  title         String
+  description   String
+  photoUrl      String?
+  estimatedCost Float
+  status        String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  respondedAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  jobCard JobCard @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 7. QUALITY INSPECTION
+// ==========================================
+model QualityInspection {
+  id           String   @id @default(cuid())
+  jobCardId    String
+  inspectorId  String
+  checklistOk  Boolean  @default(false)
+  roadTestOk   Boolean  @default(false)
+  cleanlinessOk Boolean @default(false)
+  status       String   // APPROVED, REJECTED
+  notes        String?
+  inspectedAt  DateTime @default(now())
+
+  jobCard   JobCard @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  inspector User    @relation(fields: [inspectorId], references: [id])
+}
+
+// ==========================================
+// 8. INVENTORY & SPARE PARTS
+// ==========================================
+model Supplier {
+  id         String   @id @default(cuid())
+  workshopId String
+  name       String
+  phone      String?
+  email      String?
+  address    String?
+  createdAt  DateTime @default(now())
+
+  workshop   Workshop    @relation(fields: [workshopId], references: [id])
+  spareParts SparePart[]
+}
+
+model SparePart {
+  id           String   @id @default(cuid())
+  workshopId   String
+  supplierId   String?
+  sku          String   @unique
+  name         String
+  category     String
+  stockQty     Int      @default(0)
+  minStockQty  Int      @default(5)
+  costPrice    Float
+  sellingPrice Float
+  unit         String   @default("pcs")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workshop      Workshop            @relation(fields: [workshopId], references: [id])
+  supplier      Supplier?           @relation(fields: [supplierId], references: [id])
+  movements     InventoryMovement[]
+  estimateItems EstimateItem[]
+  partRequests  PartRequest[]
+}
+
+model InventoryMovement {
+  id          String   @id @default(cuid())
+  sparePartId String
+  userId      String?
+  type        String   // IN, OUT, ADJUSTMENT
+  quantity    Int
+  reason      String
+  reference   String?  // Job Number or PO Number
+  createdAt   DateTime @default(now())
+
+  sparePart SparePart @relation(fields: [sparePartId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId], references: [id])
+}
+
+model PartRequest {
+  id          String   @id @default(cuid())
+  jobCardId   String
+  sparePartId String
+  quantity    Int
+  status      String   @default("REQUESTED") // REQUESTED, ISSUED, SHORTAGE
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  jobCard   JobCard   @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  sparePart SparePart @relation(fields: [sparePartId], references: [id])
+}
+
+// ==========================================
+// 9. BILLING, PAYMENTS & EXPENSES
+// ==========================================
+model Invoice {
+  id            String   @id @default(cuid())
+  invoiceNumber String   @unique
+  branchId      String
+  customerId    String
+  jobCardId     String   @unique
+  subtotal      Float
+  discount      Float    @default(0)
+  taxAmount     Float
+  totalAmount   Float
+  paidAmount    Float    @default(0)
+  status        String   @default("UNPAID") // UNPAID, PARTIAL, PAID
+  issuedAt      DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  branch   Branch    @relation(fields: [branchId], references: [id])
+  customer Customer  @relation(fields: [customerId], references: [id])
+  jobCard  JobCard   @relation(fields: [jobCardId], references: [id])
+  payments Payment[]
+}
+
+model Payment {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  amount      Float
+  method      String   // CASH, UPI, CARD, BANK_TRANSFER
+  reference   String?
+  paidAt      DateTime @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  workshopId  String
+  branchId    String?
+  category    String
+  description String
+  amount      Float
+  expenseDate DateTime @default(now())
+
+  workshop Workshop @relation(fields: [workshopId], references: [id])
+  branch   Branch?  @relation(fields: [branchId], references: [id])
+}
+
+// ==========================================
+// 10. SERVICE HISTORY, REMINDERS, FEEDBACK, NOTIFICATIONS & AUDIT
+// ==========================================
+model ServiceHistory {
+  id              String   @id @default(cuid())
+  vehicleId       String
+  jobNumber       String
+  serviceDate     DateTime
+  odometer        Int
+  complaints      String
+  workPerformed   String
+  partsReplaced   String?
+  totalCost       Float
+  createdAt       DateTime @default(now())
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+}
+
+model ServiceReminder {
+  id           String   @id @default(cuid())
+  vehicleId    String
+  dueDate      DateTime
+  dueOdometer  Int?
+  message      String
+  status       String   @default("SCHEDULED") // SCHEDULED, SENT, BOOKED
+  createdAt    DateTime @default(now())
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+}
+
+model CustomerFeedback {
+  id         String   @id @default(cuid())
+  jobCardId  String   @unique
+  customerId String
+  rating     Int      // 1 to 5
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  jobCard  JobCard  @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("INFO") // INFO, APPROVAL, DELAY, INVENTORY, DELIVERY
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  workshopId String?
+  userId     String?
+  action     String   // CREATE_JOB_CARD, UPDATE_STAGE, APPROVE_ESTIMATE, ADJUST_INVENTORY, GENERATE_INVOICE, etc.
+  entity     String   // JobCard, Estimate, SparePart, Invoice, User
+  entityId   String
+  details    String?
+  createdAt  DateTime @default(now())
+
+  workshop Workshop? @relation(fields: [workshopId], references: [id])
+  user     User?     @relation(fields: [userId], references: [id])
+}
+
+model CustomField {
+  id        String   @id @default(cuid())
+  module    String   // JobCard, Customer, Vehicle, Appointment, SparePart, Invoice
+  label     String
+  fieldType String   @default("text") // text, number, date
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
