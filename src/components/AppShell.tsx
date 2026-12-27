@@ -35,6 +35,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [appName, setAppName] = useState('Z3 Connect');
+  const [clockedInAt, setClockedInAt] = useState<string | null>(null);
 
   useEffect(() => {
     fetch('/api/settings')
@@ -95,17 +96,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   ].filter((item) => item.show);
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] flex flex-col">
+    <div className="min-h-screen bg-gradient-to-br from-[#DBEAFE] via-[#E0E7FF] to-[#EDE9FE] text-slate-900 flex flex-col">
       <div className="flex flex-1 min-h-0">
-        {/* Dark Navy Sidebar matching Z3 Connect Reference */}
+        {/* Luxury Obsidian-Navy Sidebar */}
         <aside
-          className={`fixed inset-y-0 left-0 z-30 w-64 bg-[#0F1B33] text-slate-300 transform transition-transform lg:translate-x-0 lg:static lg:inset-auto flex flex-col ${
+          className={`fixed inset-y-0 left-0 z-30 w-64 bg-[#0A1120] text-slate-300 transform transition-transform lg:translate-x-0 lg:static lg:inset-auto flex flex-col border-r border-slate-800/80 ${
             sidebarOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
           <div className="h-16 px-5 flex items-center justify-between border-b border-slate-800/80">
             <Link href="/" className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-slate-950 font-extrabold text-sm shadow-md">
                 Z3
               </div>
               <div>
@@ -151,9 +152,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
           {/* Bottom Promo & Sign Out */}
           <div className="p-3 space-y-3 border-t border-slate-800/80">
-            <div className="rounded-xl bg-gradient-to-br from-slate-800 to-slate-900 p-3.5 border border-slate-700/60">
-              <div className="text-xs font-semibold text-white">Drive Better.</div>
-              <div className="text-[11px] text-slate-400">Service Smarter.</div>
+            <div className="rounded-xl bg-gradient-to-br from-slate-800/90 to-slate-900 p-3.5 border border-amber-500/20">
+              <div className="text-xs font-semibold text-amber-400">Z3 Executive Suite</div>
+              <div className="text-[11px] text-slate-400">Drive Better. Service Smarter.</div>
             </div>
             <button
               onClick={handleLogout}
@@ -167,7 +168,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Main Content */}
         <div className="flex-1 flex flex-col min-w-0">
-          <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4">
+          <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 shadow-sm">
             <div className="flex items-center gap-3 flex-1">
               <button onClick={() => setSidebarOpen(true)} className="lg:hidden text-slate-600">
                 <Menu className="w-5 h-5" />
@@ -185,6 +186,23 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex items-center gap-4">
+              {!user?.roles.includes('CUSTOMER') && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setClockedInAt((prev) =>
+                      prev ? null : new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+                    )
+                  }
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                    clockedInAt
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-red-50 hover:text-red-700 hover:border-red-200'
+                      : 'bg-slate-900 text-white border-slate-900 hover:bg-slate-800'
+                  }`}
+                >
+                  {clockedInAt ? `Clocked In (${clockedInAt}) • Clock Out` : 'Clock In Shift'}
+                </button>
+              )}
               <Link href="/jobs" className="relative p-2 text-slate-500 hover:text-slate-700">
                 <Bell className="w-5 h-5" />
                 <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500"></span>

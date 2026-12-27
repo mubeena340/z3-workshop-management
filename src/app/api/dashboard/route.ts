@@ -41,6 +41,7 @@ export async function GET() {
     awaitingInspection,
     completedJobs,
     delayedJobs,
+    activeBayJobs,
     lowStockParts,
     invoices,
     technicians,
@@ -91,6 +92,17 @@ export async function GET() {
       include: { vehicle: true, customer: true, technician: { select: { name: true } } },
       take: 10,
     }),
+    prisma.jobCard.findMany({
+      where: {
+        ...branchFilter,
+        currentStage: { notIn: ['VEHICLE_DELIVERED'] },
+      },
+      include: {
+        vehicle: { select: { registrationNumber: true, make: true, model: true } },
+        technician: { select: { name: true } },
+      },
+      take: 12,
+    }),
     prisma.sparePart.findMany({
       where: { stockQty: { lte: prisma.sparePart.fields.minStockQty } },
       take: 10,
@@ -126,6 +138,8 @@ export async function GET() {
 
   const totalRevenue = invoices.reduce((sum, inv) => sum + inv.paidAmount, 0);
   const pendingReceivables = invoices.reduce((sum, inv) => sum + (inv.totalAmount - inv.paidAmount), 0);
+  const zeroOrUnpaidCount = invoices.filter((i) => i.totalAmount === 0 || i.status !== 'PAID').length;
+  const rejectedCount = await prisma.additionalRepairRequest.count({ where: { status: 'REJECTED' } });
 
   return NextResponse.json({
     roleView: session.roles[0] || 'STAFF',
@@ -140,8 +154,10 @@ export async function GET() {
       totalRevenue,
       pendingReceivables,
       lowStockCount: lowStockParts.length,
+      leakageCount: zeroOrUnpaidCount + rejectedCount,
     },
     delayedJobs,
+    activeBayJobs,
     lowStockParts,
     technicians,
     notifications,

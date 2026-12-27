@@ -55,4 +55,14 @@ export const SERVICE_DEPARTMENTS = [
       'Underbody Wash',
     ],
   },
+  {
+    name: 'EV & Hybrid Diagnostics',
+    subServices: [
+      'HV Battery Health Check (SOH)',
+      'Charging Port & OBC Diagnostics',
+      'High-Voltage Safety Isolation Check',
+      'Regenerative Braking Check',
+      'Thermal Cooling Loop Check',
+    ],
+  },
 ];

@@ -8,7 +8,15 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const isCustomerOnly = session.roles.includes('CUSTOMER') && session.roles.length === 1;
+  let whereClause: Record<string, unknown> = {};
+  if (isCustomerOnly) {
+    const cust = await prisma.customer.findUnique({ where: { userId: session.userId } });
+    whereClause = cust ? { vehicle: { customerId: cust.id } } : { id: 'none' };
+  }
+
   const reminders = await prisma.serviceReminder.findMany({
+    where: whereClause,
     include: {
       vehicle: {
         include: {

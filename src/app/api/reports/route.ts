@@ -19,6 +19,7 @@ export async function GET(req: NextRequest) {
         vehicle: { select: { registrationNumber: true, make: true, model: true } },
         customer: { select: { name: true } },
         technician: { select: { name: true } },
+        invoice: { select: { totalAmount: true, paidAmount: true, status: true } },
       },
       orderBy: { createdAt: 'desc' },
     }),

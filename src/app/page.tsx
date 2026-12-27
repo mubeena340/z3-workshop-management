@@ -29,6 +29,7 @@ interface DashboardData {
     totalRevenue: number;
     pendingReceivables: number;
     lowStockCount: number;
+    leakageCount?: number;
   };
   delayedJobs?: Array<{
     id: string;
@@ -39,6 +40,15 @@ interface DashboardData {
     trackingToken?: string;
     vehicle: { registrationNumber: string; make: string; model: string };
     customer: { name: string };
+  }>;
+  activeBayJobs?: Array<{
+    id: string;
+    jobNumber: string;
+    bayNumber: string | null;
+    currentStage: string;
+    isDelayed: boolean;
+    vehicle: { registrationNumber: string; make: string; model: string };
+    technician: { name: string } | null;
   }>;
   lowStockParts?: Array<{
     id: string;
@@ -163,9 +173,12 @@ export default function DashboardPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Hero Welcome Banner */}
-          <div className="rounded-2xl bg-gradient-to-r from-[#0F1B33] via-[#17294B] to-[#1D3B72] p-6 text-white shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
+          {/* Hero Welcome Banner with subtle decorative wave */}
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0F1B33] via-[#17294B] to-[#1D3B72] p-6 text-white shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <svg className="absolute right-0 top-0 h-full w-64 text-white/5 pointer-events-none" viewBox="0 0 200 100" preserveAspectRatio="none">
+              <path d="M0,100 C60,20 140,80 200,0 L200,100 Z" fill="currentColor" />
+            </svg>
+            <div className="relative z-10">
               <h1 className="text-2xl font-bold tracking-tight">Workshop Operations Overview</h1>
               <p className="text-sm text-slate-300 mt-1">
                 Active Role: <span className="font-semibold text-white">{(data.roleView || 'STAFF').replace(/_/g, ' ')}</span> • Real-time bay &amp; workflow telemetry
@@ -187,51 +200,114 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* 6-Card KPI Row */}
+          {/* 6-Card Pastel-Tinted Luxury KPI Row */}
           {data.stats && (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
               <KpiCard icon={Car} label="Total Vehicles" value={data.stats.totalVehicles} badge="Fleet" color="blue" />
               <KpiCard icon={Calendar} label="Appointments" value={data.stats.todayAppointments} badge="Scheduled" color="indigo" />
-              <KpiCard icon={Wrench} label="In Service" value={data.stats.activeJobs} badge="Active" color="sky" />
-              <KpiCard icon={AlertTriangle} label="Delayed Jobs" value={data.stats.delayedCount} badge="Bay Alert" color="red" />
-              <KpiCard icon={CheckCircle2} label="Awaiting QC" value={data.stats.awaitingInspection} badge="Inspect" color="emerald" />
+              <KpiCard icon={Wrench} label="In Service" value={data.stats.activeJobs} badge="Active" color="emerald" />
+              <KpiCard icon={AlertTriangle} label="Delayed Jobs" value={data.stats.delayedCount} badge="Bay Alert" color="orange" />
+              <KpiCard icon={CheckCircle2} label="Awaiting QC" value={data.stats.awaitingInspection} badge="Inspect" color="sky" />
               <KpiCard
                 icon={IndianRupee}
                 label="Revenue"
                 value={`₹${data.stats.totalRevenue.toLocaleString('en-IN')}`}
                 badge="Collected"
-                color="amber"
+                color="rose"
               />
             </div>
           )}
 
+          {/* Live Interactive Bay Floor-Plan (Bays 1–6) */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">Live Workshop Bay Floor-Plan</h2>
+                <p className="text-xs text-slate-500">Real-time bay occupancy • Click any bay to manage job</p>
+              </div>
+              <div className="flex items-center gap-3 text-[11px] font-medium">
+                <span className="flex items-center gap-1 text-emerald-700"><span className="w-2 h-2 rounded-full bg-emerald-500" /> On Track</span>
+                <span className="flex items-center gap-1 text-red-700"><span className="w-2 h-2 rounded-full bg-red-500" /> Delayed</span>
+                <span className="flex items-center gap-1 text-slate-500"><span className="w-2 h-2 rounded-full bg-slate-300" /> Available</span>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              {['Bay 1', 'Bay 2', 'Bay 3', 'Bay 4', 'Bay 5', 'Bay 6'].map((bayName) => {
+                const jobInBay = data.activeBayJobs?.find((j) => j.bayNumber === bayName);
+                const isDelayed = jobInBay?.isDelayed;
+                return (
+                  <Link
+                    key={bayName}
+                    href="/jobs"
+                    className={`p-3.5 rounded-xl border transition flex flex-col justify-between min-h-[104px] ${
+                      !jobInBay
+                        ? 'bg-slate-50/70 border-slate-200 hover:border-slate-300'
+                        : isDelayed
+                        ? 'bg-red-50/80 border-red-300 hover:border-red-400'
+                        : 'bg-emerald-50/60 border-emerald-200 hover:border-emerald-400'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-900">{bayName}</span>
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          !jobInBay ? 'bg-slate-300' : isDelayed ? 'bg-red-500' : 'bg-emerald-500'
+                        }`}
+                      />
+                    </div>
+                    {jobInBay ? (
+                      <div className="mt-2">
+                        <div className="text-xs font-bold text-slate-900 truncate">
+                          {jobInBay.vehicle.registrationNumber}
+                        </div>
+                        <div className="text-[11px] text-slate-600 truncate">
+                          {jobInBay.vehicle.make} {jobInBay.vehicle.model}
+                        </div>
+                        <div className="text-[10px] font-medium text-blue-700 mt-1 truncate">
+                          {jobInBay.currentStage.replace(/_/g, ' ')}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-[11px] text-slate-400 mt-4">Available</div>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Middle Row: Performance Chart + Service Workflow Donut + Live Repair Status Dark Card */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Workshop Performance Bar Chart */}
+            {/* Workshop Performance Smooth Area-Wave Chart */}
             <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center justify-between mb-3">
                 <h2 className="text-sm font-bold text-slate-900">Workshop Performance</h2>
                 <span className="text-xs text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">This Month</span>
               </div>
-              <div className="h-44 flex items-end justify-between gap-3 pt-4 px-2">
-                {[
-                  { label: 'Week 1', rev: 55, srv: 45 },
-                  { label: 'Week 2', rev: 82, srv: 74 },
-                  { label: 'Week 3', rev: 78, srv: 80 },
-                  { label: 'Week 4', rev: 70, srv: 68 },
-                ].map((w) => (
-                  <div key={w.label} className="flex-1 flex flex-col items-center gap-2">
-                    <div className="w-full flex items-end justify-center gap-1.5 h-32">
-                      <div style={{ height: `${w.rev}%` }} className="w-4 bg-blue-600 rounded-t-md" title="Revenue" />
-                      <div style={{ height: `${w.srv}%` }} className="w-4 bg-sky-400 rounded-t-md" title="Services" />
-                    </div>
-                    <span className="text-[11px] text-slate-500 font-medium">{w.label}</span>
-                  </div>
+              <svg viewBox="0 0 320 130" className="w-full h-40 overflow-visible">
+                <defs>
+                  <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#2563eb" stopOpacity="0.28" />
+                    <stop offset="100%" stopColor="#2563eb" stopOpacity="0.0" />
+                  </linearGradient>
+                  <linearGradient id="srvGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0.0" />
+                  </linearGradient>
+                </defs>
+                <path d="M10,95 C60,40 110,75 160,55 C210,35 260,25 310,45 L310,120 L10,120 Z" fill="url(#revGrad)" />
+                <path d="M10,95 C60,40 110,75 160,55 C210,35 260,25 310,45" fill="none" stroke="#2563eb" strokeWidth="2.5" />
+                <path d="M10,108 C60,78 110,96 160,82 C210,70 260,85 310,65 L310,120 L10,120 Z" fill="url(#srvGrad)" />
+                <path d="M10,108 C60,78 110,96 160,82 C210,70 260,85 310,65" fill="none" stroke="#8b5cf6" strokeWidth="2" />
+                {[10, 110, 210, 310].map((x, i) => (
+                  <text key={x} x={x} y="128" fontSize="9" fill="#64748b" textAnchor={i === 0 ? 'start' : i === 3 ? 'end' : 'middle'}>
+                    Week {i + 1}
+                  </text>
                 ))}
-              </div>
-              <div className="flex items-center justify-center gap-5 mt-3 text-xs text-slate-500">
-                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-blue-600" /> Revenue</span>
-                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-sky-400" /> Services</span>
+              </svg>
+              <div className="flex items-center justify-center gap-5 mt-2 text-xs text-slate-500">
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-600" /> This Month</span>
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-violet-500" /> Last Month</span>
               </div>
             </div>
 
@@ -374,6 +450,22 @@ export default function DashboardPage() {
                   </div>
                 </div>
               )}
+
+              {data.stats && (data.stats.leakageCount ?? 0) > 0 && (
+                <div className="pt-2 border-t border-slate-100">
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-bold text-rose-800">Revenue Leakage Detector</div>
+                      <div className="text-[11px] text-rose-700">
+                        {data.stats.leakageCount} item(s) need billing/follow-up (₹{data.stats.pendingReceivables.toLocaleString('en-IN')} pending)
+                      </div>
+                    </div>
+                    <Link href="/billing" className="text-xs font-semibold text-rose-700 hover:underline shrink-0">
+                      Review →
+                    </Link>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -395,25 +487,44 @@ function KpiCard({
   badge: string;
   color: string;
 }) {
-  const colorMap: Record<string, string> = {
-    blue: 'bg-blue-50 text-blue-600',
-    indigo: 'bg-indigo-50 text-indigo-600',
-    sky: 'bg-sky-50 text-sky-600',
-    red: 'bg-red-50 text-red-600',
-    emerald: 'bg-emerald-50 text-emerald-600',
-    amber: 'bg-amber-50 text-amber-600',
+  const cardBg: Record<string, string> = {
+    blue: 'bg-gradient-to-br from-blue-50 to-indigo-50/70 border-blue-200/70',
+    indigo: 'bg-gradient-to-br from-indigo-50 to-violet-50/70 border-indigo-200/70',
+    sky: 'bg-gradient-to-br from-sky-50 to-cyan-50/70 border-sky-200/70',
+    orange: 'bg-gradient-to-br from-orange-50 to-amber-50/70 border-orange-200/70',
+    emerald: 'bg-gradient-to-br from-emerald-50 to-teal-50/70 border-emerald-200/70',
+    rose: 'bg-gradient-to-br from-rose-50 to-pink-50/70 border-rose-200/70',
+  };
+  const iconBg: Record<string, string> = {
+    blue: 'bg-blue-600 text-white shadow-sm',
+    indigo: 'bg-indigo-600 text-white shadow-sm',
+    sky: 'bg-sky-600 text-white shadow-sm',
+    orange: 'bg-orange-500 text-white shadow-sm',
+    emerald: 'bg-emerald-600 text-white shadow-sm',
+    rose: 'bg-rose-500 text-white shadow-sm',
+  };
+  const strokeColor: Record<string, string> = {
+    blue: '#2563eb',
+    indigo: '#4f46e5',
+    sky: '#0284c7',
+    orange: '#f97316',
+    emerald: '#059669',
+    rose: '#e11d48',
   };
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex flex-col justify-between gap-2">
-      <div className="flex items-center justify-between">
-        <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${colorMap[color] || colorMap.blue}`}>
+    <div className={`relative overflow-hidden rounded-2xl border p-4 shadow-sm flex flex-col justify-between gap-2.5 ${cardBg[color] || cardBg.blue}`}>
+      <svg className="absolute right-0 bottom-0 w-24 h-12 opacity-25 pointer-events-none" viewBox="0 0 100 40" preserveAspectRatio="none">
+        <path d="M0,35 Q25,10 50,25 T100,8" fill="none" stroke={strokeColor[color] || '#2563eb'} strokeWidth="3" />
+      </svg>
+      <div className="flex items-center justify-between relative z-10">
+        <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${iconBg[color] || iconBg.blue}`}>
           <Icon className="w-4 h-4" />
         </div>
-        <span className="text-[11px] font-medium text-slate-400">{badge}</span>
+        <span className="text-[11px] font-semibold text-slate-500 bg-white/80 px-2 py-0.5 rounded-full">{badge}</span>
       </div>
-      <div>
+      <div className="relative z-10">
         <div className="text-xl font-bold text-slate-900">{value}</div>
-        <div className="text-xs text-slate-500">{label}</div>
+        <div className="text-xs font-medium text-slate-600">{label}</div>
       </div>
     </div>
   );

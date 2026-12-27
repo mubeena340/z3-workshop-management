@@ -262,8 +262,14 @@ export default function JobsPage() {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">Job Cards &amp; 9-Stage Workflow</h1>
-            <p className="text-sm text-slate-500">Manage vehicle intake, canned-job estimates, extra approvals, and quality inspection.</p>
+            <h1 className="text-2xl font-bold text-slate-900">
+              {roles.includes('CUSTOMER') ? 'My Service Jobs' : 'Job Cards & 9-Stage Workflow'}
+            </h1>
+            <p className="text-sm text-slate-500">
+              {roles.includes('CUSTOMER')
+                ? 'Track your vehicle repair progress and open live tracking links.'
+                : 'Manage vehicle intake, canned-job estimates, extra approvals, and quality inspection.'}
+            </p>
           </div>
           {can('job_cards', 'create') && (
             <button
@@ -282,28 +288,30 @@ export default function JobsPage() {
           </div>
         )}
 
-        {/* Stage Filter */}
-        <div className="flex gap-2 overflow-x-auto pb-2">
-          <button
-            onClick={() => setStageFilter('')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-              stageFilter === '' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600'
-            }`}
-          >
-            All Stages
-          </button>
-          {STAGES.map((s) => (
+        {/* Stage Filter (Staff Only) */}
+        {!roles.includes('CUSTOMER') && (
+          <div className="flex gap-2 overflow-x-auto pb-2">
             <button
-              key={s}
-              onClick={() => setStageFilter(s)}
+              onClick={() => setStageFilter('')}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-                stageFilter === s ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600'
+                stageFilter === '' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600'
               }`}
             >
-              {s.replace(/_/g, ' ')}
+              All Stages
             </button>
-          ))}
-        </div>
+            {STAGES.map((s) => (
+              <button
+                key={s}
+                onClick={() => setStageFilter(s)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
+                  stageFilter === s ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600'
+                }`}
+              >
+                {s.replace(/_/g, ' ')}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Jobs Table */}
         <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
@@ -386,28 +394,32 @@ export default function JobsPage() {
                       >
                         Tracker <ExternalLink className="w-3 h-3" />
                       </Link>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const url = `${window.location.origin}/track/${job.trackingToken}`;
-                          navigator.clipboard.writeText(url);
-                          setMsg(`Copied tracking link for ${job.jobNumber}: ${url}`);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                        title="Copy Tracking Link"
-                      >
-                        <Copy className="w-3 h-3" /> Copy
-                      </button>
-                      <a
-                        href={`https://wa.me/${job.customer.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
-                          `Hi ${job.customer.name}, track your ${job.vehicle.make} ${job.vehicle.model} (${job.vehicle.registrationNumber}) live repair status here: ${typeof window !== 'undefined' ? window.location.origin : ''}/track/${job.trackingToken}`
-                        )}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700"
-                      >
-                        <Share2 className="w-3 h-3" /> WhatsApp
-                      </a>
+                      {!roles.includes('CUSTOMER') && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const url = `${window.location.origin}/track/${job.trackingToken}`;
+                              navigator.clipboard.writeText(url);
+                              setMsg(`Copied tracking link for ${job.jobNumber}: ${url}`);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                            title="Copy Tracking Link"
+                          >
+                            <Copy className="w-3 h-3" /> Copy
+                          </button>
+                          <a
+                            href={`https://wa.me/${job.customer.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
+                              `Hi ${job.customer.name}, track your ${job.vehicle.make} ${job.vehicle.model} (${job.vehicle.registrationNumber}) live repair status here: ${typeof window !== 'undefined' ? window.location.origin : ''}/track/${job.trackingToken}`
+                            )}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700"
+                          >
+                            <Share2 className="w-3 h-3" /> WhatsApp
+                          </a>
+                        </>
+                      )}
                       {can('estimates', 'create') && (
                         <button
                           onClick={() => openEstimateModal(job)}
@@ -416,13 +428,15 @@ export default function JobsPage() {
                           <FileText className="w-3 h-3" /> Estimate
                         </button>
                       )}
-                      <button
-                        onClick={() => setExtraJob(job)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-200 bg-amber-50 text-amber-800 text-xs font-medium hover:bg-amber-100"
-                      >
-                        <PlusCircle className="w-3 h-3" /> Extra Repair
-                      </button>
-                      {job.currentStage === 'QUALITY_INSPECTION' ? (
+                      {!roles.includes('CUSTOMER') && (
+                        <button
+                          onClick={() => setExtraJob(job)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-200 bg-amber-50 text-amber-800 text-xs font-medium hover:bg-amber-100"
+                        >
+                          <PlusCircle className="w-3 h-3" /> Extra Repair
+                        </button>
+                      )}
+                      {job.currentStage === 'QUALITY_INSPECTION' && can('quality_inspection', 'approve') ? (
                         <>
                           <button
                             onClick={() => submitQC(job.id, 'APPROVED')}
@@ -437,7 +451,7 @@ export default function JobsPage() {
                             QC Reject
                           </button>
                         </>
-                      ) : (
+                      ) : !roles.includes('CUSTOMER') ? (
                         <select
                           value={job.currentStage}
                           onChange={(e) => updateStage(job.id, e.target.value)}
@@ -447,7 +461,7 @@ export default function JobsPage() {
                             <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
                           ))}
                         </select>
-                      )}
+                      ) : null}
                     </div>
                   </td>
                 </tr>
@@ -575,7 +589,35 @@ export default function JobsPage() {
                       );
                     })}
                   </div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Selected Services / Complaints</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-medium text-slate-700">Selected Services / Complaints</label>
+                    <div className="flex gap-1.5">
+                      {(['en-IN', 'ta-IN'] as const).map((lang) => (
+                        <button
+                          key={lang}
+                          type="button"
+                          onClick={() => {
+                            const SR = (window as unknown as { SpeechRecognition?: new () => { lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; start: () => void }; webkitSpeechRecognition?: new () => { lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; start: () => void } }).SpeechRecognition ||
+                              (window as unknown as { webkitSpeechRecognition?: new () => { lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; start: () => void } }).webkitSpeechRecognition;
+                            if (!SR) {
+                              setMsg('Voice input requires Chrome or Edge.');
+                              return;
+                            }
+                            const rec = new SR();
+                            rec.lang = lang;
+                            rec.onresult = (ev) => {
+                              const text = ev.results[0][0].transcript;
+                              setComplaints((prev) => (prev ? `${prev}, ${text}` : text));
+                            };
+                            rec.start();
+                          }}
+                          className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700"
+                        >
+                          🎤 {lang === 'en-IN' ? 'Voice (EN)' : 'Voice (தமிழ்)'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <textarea
                     required
                     rows={2}

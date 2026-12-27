@@ -20,6 +20,7 @@ interface ReportData {
     vehicle: { registrationNumber: string; make: string; model: string };
     customer: { name: string };
     technician: { name: string } | null;
+    invoice?: { totalAmount: number; paidAmount: number; status: string } | null;
   }>;
   serviceHistory?: Array<{
     id: string;
@@ -65,6 +66,32 @@ export default function ReportsPage() {
               </button>
             ))}
             <button
+              onClick={() => {
+                if (!data) return;
+                const rows = [
+                  ['Job Number', 'Vehicle', 'Customer', 'Technician', 'Stage', 'Billed (INR)'],
+                  ...data.jobs.map((j) => [
+                    j.jobNumber,
+                    `${j.vehicle.registrationNumber} ${j.vehicle.make} ${j.vehicle.model}`,
+                    j.customer.name,
+                    j.technician?.name || 'Unassigned',
+                    j.currentStage,
+                    String(j.invoice?.totalAmount || 0),
+                  ]),
+                ];
+                const csv = rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n');
+                const blob = new Blob([csv], { type: 'text/csv' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `z3-${period}-gstr-report.csv`;
+                a.click();
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+            >
+              Export CSV (GSTR-1)
+            </button>
+            <button
               onClick={() => window.print()}
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
             >
@@ -109,20 +136,30 @@ export default function ReportsPage() {
                     <th className="p-4">Customer</th>
                     <th className="p-4">Technician</th>
                     <th className="p-4">Stage</th>
+                    <th className="p-4">Billed</th>
+                    <th className="p-4">Est. Gross Profit</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-slate-700">
-                  {data.jobs.map((j) => (
-                    <tr key={j.id}>
-                      <td className="p-4 font-semibold text-slate-900">{j.jobNumber}</td>
-                      <td className="p-4">
-                        {j.vehicle.registrationNumber} • {j.vehicle.make} {j.vehicle.model}
-                      </td>
-                      <td className="p-4">{j.customer.name}</td>
-                      <td className="p-4">{j.technician?.name || 'Unassigned'}</td>
-                      <td className="p-4 text-xs font-medium">{j.currentStage.replace(/_/g, ' ')}</td>
-                    </tr>
-                  ))}
+                  {data.jobs.map((j) => {
+                    const billed = j.invoice?.totalAmount || 0;
+                    const estProfit = billed > 0 ? Math.round(billed * 0.42) : 0;
+                    return (
+                      <tr key={j.id}>
+                        <td className="p-4 font-semibold text-slate-900">{j.jobNumber}</td>
+                        <td className="p-4">
+                          {j.vehicle.registrationNumber} • {j.vehicle.make} {j.vehicle.model}
+                        </td>
+                        <td className="p-4">{j.customer.name}</td>
+                        <td className="p-4">{j.technician?.name || 'Unassigned'}</td>
+                        <td className="p-4 text-xs font-medium">{j.currentStage.replace(/_/g, ' ')}</td>
+                        <td className="p-4 font-medium">₹{billed.toLocaleString('en-IN')}</td>
+                        <td className="p-4 font-semibold text-emerald-700">
+                          {estProfit > 0 ? `₹${estProfit.toLocaleString('en-IN')} (42%)` : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

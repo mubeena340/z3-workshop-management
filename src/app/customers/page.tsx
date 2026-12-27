@@ -30,6 +30,11 @@ export default function CustomersPage() {
   const [msg, setMsg] = useState('');
   const [customersList, setCustomersList] = useState<Array<{ id: string; name: string; phone: string }>>([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [roles, setRoles] = useState<string[]>([]);
+  const [permissions, setPermissions] = useState<string[]>([]);
+
+  const can = (mod: string, act: string) =>
+    roles.includes('SUPER_ADMIN') || permissions.includes(`${mod}:${act}`);
 
   // New Customer modal state
   const [showCustomerModal, setShowCustomerModal] = useState(false);
@@ -46,6 +51,14 @@ export default function CustomersPage() {
   }
 
   useEffect(() => {
+    fetch('/api/auth/me')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.user) {
+          setRoles(d.user.roles || []);
+          setPermissions(d.user.permissions || []);
+        }
+      });
     load();
   }, []);
 
@@ -179,12 +192,14 @@ export default function CustomersPage() {
                 className="w-full pl-9 pr-3 py-2 text-sm text-slate-900 border border-slate-300 rounded-lg bg-white"
               />
             </div>
-            <button
-              onClick={() => setShowCustomerModal(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium rounded-lg shrink-0 transition"
-            >
-              <Plus className="w-4 h-4" /> New Customer
-            </button>
+            {can('customers', 'create') && (
+              <button
+                onClick={() => setShowCustomerModal(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium rounded-lg shrink-0 transition"
+              >
+                <Plus className="w-4 h-4" /> New Customer
+              </button>
+            )}
             <button
               onClick={openAdd}
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg shrink-0 transition"
@@ -263,7 +278,7 @@ export default function CustomersPage() {
                 {editingVehicle ? `Edit Vehicle (${editingVehicle.registrationNumber})` : 'Register New Vehicle'}
               </h2>
               <form onSubmit={handleSaveVehicle} className="space-y-3">
-                {!editingVehicle && customersList.length > 0 && (
+                {!editingVehicle && can('customers', 'create') && customersList.length > 0 && (
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">Customer</label>
                     <div className="flex gap-2">
