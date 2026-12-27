@@ -57,6 +57,41 @@ export async function PATCH(
     return NextResponse.json({ error: 'Job card not found' }, { status: 404 });
   }
 
+  // 0. Technician Time Tracking (START_TIMER / STOP_TIMER)
+  if (action === 'START_TIMER') {
+    const updated = await prisma.jobCard.update({
+      where: { id },
+      data: { timerStartedAt: new Date() },
+    });
+    return NextResponse.json({ job: updated });
+  }
+
+  if (action === 'STOP_TIMER') {
+    if (!existing.timerStartedAt) {
+      return NextResponse.json({ error: 'Timer is not running' }, { status: 400 });
+    }
+    const elapsedHours = Math.max(
+      0.1,
+      Number(((Date.now() - new Date(existing.timerStartedAt).getTime()) / (1000 * 60 * 60)).toFixed(2))
+    );
+    const updated = await prisma.jobCard.update({
+      where: { id },
+      data: {
+        actualHours: Number((existing.actualHours + elapsedHours).toFixed(2)),
+        timerStartedAt: null,
+      },
+    });
+    await logAudit({
+      workshopId: session.workshopId,
+      userId: session.userId,
+      action: 'LOG_TECH_TIME',
+      entity: 'JobCard',
+      entityId: id,
+      details: `Logged ${elapsedHours} hrs on ${existing.jobNumber} (Total: ${updated.actualHours} hrs)`,
+    });
+    return NextResponse.json({ job: updated });
+  }
+
   // 1. Toggle individual service task (InspectionItem)
   if (action === 'TOGGLE_TASK') {
     const item = await prisma.inspectionItem.findUnique({ where: { id: body.itemId } });

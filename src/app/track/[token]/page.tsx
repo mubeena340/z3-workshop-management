@@ -278,6 +278,26 @@ function LiveTrackerContent() {
           </div>
         )}
 
+        {/* Google Review Prompt after Delivery */}
+        {job.currentStage === 'VEHICLE_DELIVERED' && (
+          <div className="bg-gradient-to-r from-amber-50 to-yellow-50 border border-amber-200 rounded-2xl p-5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Thank you for servicing with us!</h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Loved our service? Help other car owners find us by leaving a quick Google Review.
+              </p>
+            </div>
+            <a
+              href={`https://www.google.com/search?q=${encodeURIComponent(`${job.branch.name} ${job.branch.city} review`)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shrink-0 text-center transition"
+            >
+              ⭐ Leave a Google Review
+            </a>
+          </div>
+        )}
+
         {/* 9-Stage Live Progress */}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <h2 className="text-base font-semibold text-slate-900 mb-4">Live Repair Progress</h2>

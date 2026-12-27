@@ -12,6 +12,8 @@ interface Job {
   jobNumber: string;
   currentStage: string;
   bayNumber: string | null;
+  actualHours?: number;
+  timerStartedAt?: string | null;
   complaints: string;
   priority: string;
   isDelayed: boolean;
@@ -60,6 +62,8 @@ export default function JobsPage() {
   const [selectedTechId, setSelectedTechId] = useState('');
   const [selectedDept, setSelectedDept] = useState(SERVICE_DEPARTMENTS[0].name);
   const [selectedSubs, setSelectedSubs] = useState<string[]>([]);
+  const [listeningLang, setListeningLang] = useState<string | null>(null);
+  const [voiceTranscript, setVoiceTranscript] = useState('');
   const [msg, setMsg] = useState('');
 
   // Canned Jobs Estimate Builder state
@@ -72,6 +76,12 @@ export default function JobsPage() {
   const [extraTitle, setExtraTitle] = useState('');
   const [extraDesc, setExtraDesc] = useState('');
   const [extraCost, setExtraCost] = useState('');
+
+  // Issue Part state
+  const [issueJob, setIssueJob] = useState<Job | null>(null);
+  const [inventoryParts, setInventoryParts] = useState<Array<{ id: string; name: string; sku: string; stockQty: number }>>([]);
+  const [issuePartId, setIssuePartId] = useState('');
+  const [issueQty, setIssueQty] = useState('1');
 
   async function loadJobs() {
     const url = stageFilter ? `/api/jobs?stage=${stageFilter}` : '/api/jobs';
@@ -106,6 +116,8 @@ export default function JobsPage() {
     roles.includes('SUPER_ADMIN') || permissions.includes(`${mod}:${act}`);
 
   async function openCreateModal() {
+    setVoiceTranscript('');
+    setComplaints('');
     setShowCreate(true);
     const [custRes, dashRes] = await Promise.all([fetch('/api/customers'), fetch('/api/dashboard')]);
     if (custRes.ok) {
@@ -126,20 +138,31 @@ export default function JobsPage() {
 
   async function openEstimateModal(job: Job) {
     setEstimateJob(job);
+    const jobTasks =
+      job.inspectionItems && job.inspectionItems.length > 0
+        ? job.inspectionItems.map((t) => ({
+            itemType: 'SERVICE',
+            description: t.itemName,
+            quantity: 1,
+            unitPrice: 800,
+          }))
+        : job.complaints
+            .split(',')
+            .map((c) => c.trim())
+            .filter(Boolean)
+            .map((c) => ({
+              itemType: 'SERVICE',
+              description: c,
+              quantity: 1,
+              unitPrice: 800,
+            }));
+
+    setEstItems(jobTasks);
+
     const res = await fetch('/api/canned-jobs');
     if (res.ok) {
       const d = await res.json();
       setCannedJobs(d.cannedJobs || []);
-      if (d.cannedJobs?.[0]) {
-        setEstItems(
-          d.cannedJobs[0].items.map((i: { itemType: string; name: string; quantity: number; unitPrice: number }) => ({
-            itemType: i.itemType,
-            description: i.name,
-            quantity: i.quantity,
-            unitPrice: i.unitPrice,
-          }))
-        );
-      }
     }
   }
 
@@ -384,6 +407,30 @@ export default function JobsPage() {
                   <td className="p-4 text-xs text-slate-600">
                     <div>{job.technician?.name || 'Unassigned'}</div>
                     <div className="text-slate-400">{job.bayNumber || 'No Bay'}</div>
+                    {!roles.includes('CUSTOMER') && (
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <span className="font-semibold text-slate-700">{job.actualHours || 0} hrs</span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const act = job.timerStartedAt ? 'STOP_TIMER' : 'START_TIMER';
+                            await fetch(`/api/jobs/${job.id}`, {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ action: act }),
+                            });
+                            loadJobs();
+                          }}
+                          className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                            job.timerStartedAt
+                              ? 'bg-red-600 text-white animate-pulse'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          }`}
+                        >
+                          {job.timerStartedAt ? '⏹ Stop' : '⏱ Start'}
+                        </button>
+                      </div>
+                    )}
                   </td>
                   <td className="p-4">
                     <div className="flex flex-wrap items-center gap-2">
@@ -429,12 +476,28 @@ export default function JobsPage() {
                         </button>
                       )}
                       {!roles.includes('CUSTOMER') && (
-                        <button
-                          onClick={() => setExtraJob(job)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-200 bg-amber-50 text-amber-800 text-xs font-medium hover:bg-amber-100"
-                        >
-                          <PlusCircle className="w-3 h-3" /> Extra Repair
-                        </button>
+                        <>
+                          <button
+                            onClick={() => setExtraJob(job)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-200 bg-amber-50 text-amber-800 text-xs font-medium hover:bg-amber-100"
+                          >
+                            <PlusCircle className="w-3 h-3" /> Extra Repair
+                          </button>
+                          <button
+                            onClick={async () => {
+                              setIssueJob(job);
+                              const res = await fetch('/api/inventory');
+                              if (res.ok) {
+                                const d = await res.json();
+                                setInventoryParts(d.parts || []);
+                                if (d.parts?.[0]) setIssuePartId(d.parts[0].id);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 bg-white text-slate-700 text-xs font-medium hover:bg-slate-100"
+                          >
+                            🔩 Issue Part
+                          </button>
+                        </>
                       )}
                       {job.currentStage === 'QUALITY_INSPECTION' && can('quality_inspection', 'approve') ? (
                         <>
@@ -592,30 +655,110 @@ export default function JobsPage() {
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs font-medium text-slate-700">Selected Services / Complaints</label>
                     <div className="flex gap-1.5">
-                      {(['en-IN', 'ta-IN'] as const).map((lang) => (
-                        <button
-                          key={lang}
-                          type="button"
-                          onClick={() => {
-                            const SR = (window as unknown as { SpeechRecognition?: new () => { lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; start: () => void }; webkitSpeechRecognition?: new () => { lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; start: () => void } }).SpeechRecognition ||
-                              (window as unknown as { webkitSpeechRecognition?: new () => { lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; start: () => void } }).webkitSpeechRecognition;
-                            if (!SR) {
-                              setMsg('Voice input requires Chrome or Edge.');
-                              return;
+                      {(['en-IN', 'ta-IN'] as const).map((lang) => {
+                        const isListening = listeningLang === lang;
+                        return (
+                          <button
+                            key={lang}
+                            type="button"
+                            onClick={() => {
+                              const win = window as unknown as {
+                                _z3Rec?: { stop: () => void };
+                                SpeechRecognition?: new () => { continuous: boolean; lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; start: () => void; stop: () => void };
+                                webkitSpeechRecognition?: new () => { continuous: boolean; lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; start: () => void; stop: () => void };
+                              };
+                              if (isListening && win._z3Rec) {
+                                win._z3Rec.stop();
+                                setListeningLang(null);
+                                return;
+                              }
+                              const SR = win.SpeechRecognition || win.webkitSpeechRecognition;
+                              if (!SR) {
+                                setMsg('Voice input requires Chrome or Edge.');
+                                return;
+                              }
+                              if (win._z3Rec) win._z3Rec.stop();
+                              const rec = new SR();
+                              rec.continuous = true;
+                              rec.lang = lang;
+                              rec.onresult = (ev) => {
+                                const last = ev.results[ev.results.length - 1][0].transcript;
+                                setVoiceTranscript((prev) => (prev ? `${prev} ${last}` : last));
+                                setComplaints((prev) => (prev ? `${prev} ${last}` : last));
+                              };
+                              rec.onend = () => setListeningLang(null);
+                              win._z3Rec = rec;
+                              setListeningLang(lang);
+                              rec.start();
+                            }}
+                            className={`px-2 py-0.5 rounded text-[11px] font-medium transition ${
+                              isListening
+                                ? 'bg-red-600 text-white animate-pulse'
+                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {isListening
+                              ? '⏹ Stop'
+                              : `🎤 Voice (${lang === 'en-IN' ? 'EN' : 'தமிழ்'})`}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const sourceText = voiceTranscript || complaints;
+                          if (!sourceText.trim()) return;
+                          setMsg('Summarizing with AI...');
+                          try {
+                            const res = await fetch('/api/summarize-complaint', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ text: sourceText }),
+                            });
+                            if (res.ok) {
+                              const d = await res.json();
+                              if (d.summary) {
+                                setComplaints(d.summary);
+                                setMsg('AI summarized spoken complaint into technician tasks!');
+                                return;
+                              }
                             }
-                            const rec = new SR();
-                            rec.lang = lang;
-                            rec.onresult = (ev) => {
-                              const text = ev.results[0][0].transcript;
-                              setComplaints((prev) => (prev ? `${prev}, ${text}` : text));
-                            };
-                            rec.start();
-                          }}
-                          className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700"
-                        >
-                          🎤 {lang === 'en-IN' ? 'Voice (EN)' : 'Voice (தமிழ்)'}
-                        </button>
-                      ))}
+                          } catch {
+                            // Fallback to local keyword matcher below
+                          }
+                          const text = sourceText.toLowerCase();
+                          const detected: string[] = [];
+                          const speedNote = text.match(/(\d+\s*(km|kph|kmph|kilomet))/)?.[0];
+                          if (text.includes('brake') || text.includes('squeak') || text.includes('பிரேக்'))
+                            detected.push(speedNote ? `Brake Check (issue at ${speedNote})` : 'Brake Inspection & Pad Check');
+                          if (text.includes('headlight') || text.includes('light') || text.includes('lamp') || text.includes('லைட்'))
+                            detected.push('Headlight & Electrical Lighting Check');
+                          if (text.includes('engine') || text.includes('leak') || text.includes('இன்ஜின்') || text.includes('லீக்'))
+                            detected.push('Engine & Oil Leak Check');
+                          if (text.includes('steering') || text.includes('ஸ்டேரிங்') || text.includes('டர்ன்'))
+                            detected.push('Steering & Suspension Check');
+                          if (text.includes('petrol') || text.includes('fuel') || text.includes('mileage') || text.includes('பெட்ரோல்') || text.includes('மைலேஜ்'))
+                            detected.push('Fuel / Mileage & Injector Check');
+                          if (text.includes('tire') || text.includes('tyre') || text.includes('puncture') || text.includes('wheel') || text.includes('பஞ்சர்') || text.includes('வீல்'))
+                            detected.push('Tire / Wheel Puncture & Alignment Check');
+                          if (text.includes('noise') || text.includes('sound') || text.includes('vibration') || text.includes('சத்தம்'))
+                            detected.push(speedNote ? `Abnormal Noise / Vibration Check (at ${speedNote})` : 'Abnormal Noise & Diagnostics');
+                          if (text.includes('ac') || text.includes('cool') || text.includes('ஏசி')) detected.push('AC Cooling & Gas Check');
+                          if (text.includes('oil') || text.includes('service') || text.includes('ஆயில்')) detected.push('Engine Oil & Filter Service');
+                          if (text.includes('battery') || text.includes('start') || text.includes('பேட்டரி')) detected.push('Battery & Starting Check');
+                          if (text.includes('clutch') || text.includes('gear') || text.includes('கிளட்ச்')) detected.push('Clutch & Gearbox Check');
+                          if (text.includes('wash') || text.includes('clean') || text.includes('வாஷ்')) detected.push('Full Wash & Detailing');
+                          if (detected.length > 0) {
+                            setComplaints(detected.join(', '));
+                            setMsg('Summarized spoken paragraph into short technician tasks!');
+                          } else {
+                            setMsg('Could not match keywords—keeping your full spoken note.');
+                          }
+                        }}
+                        className="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-[11px] font-semibold text-blue-700"
+                      >
+                        ✨ Auto-Summarize
+                      </button>
                     </div>
                   </div>
                   <textarea
@@ -626,6 +769,12 @@ export default function JobsPage() {
                     placeholder="Tap sub-services above or type custom issues..."
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                   />
+                  {voiceTranscript && (
+                    <div className="mt-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                      <span className="font-semibold text-slate-900">Original Voice Transcript: </span>
+                      {voiceTranscript}
+                    </div>
+                  )}
                 </div>
                 <CarDamageMap
                   selectedZones={damageZones}
@@ -674,7 +823,7 @@ export default function JobsPage() {
                   )}
                 </div>
                 <div className="flex justify-end gap-2 pt-2">
-                  <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">
+                  <button type="button" onClick={() => { setShowCreate(false); setVoiceTranscript(''); setComplaints(''); }} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">
                     Cancel
                   </button>
                   <button type="submit" className="px-4 py-2 text-sm bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700">
@@ -695,28 +844,44 @@ export default function JobsPage() {
               </h2>
               <form onSubmit={handleSendEstimate} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Select Preset Package</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Optional: Load Preset Package</label>
                   <select
+                    defaultValue=""
                     onChange={(e) => {
                       const cj = cannedJobs.find((c) => c.id === e.target.value);
                       if (cj) {
-                        setEstItems(
-                          cj.items.map((i) => ({
+                        setEstItems((prev) => [
+                          ...prev,
+                          ...cj.items.map((i) => ({
                             itemType: i.itemType,
                             description: i.name,
                             quantity: i.quantity,
                             unitPrice: i.unitPrice,
-                          }))
-                        );
+                          })),
+                        ]);
                       }
                     }}
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
                   >
+                    <option value="">-- Keep Job Card Tasks or Append a Preset --</option>
                     {cannedJobs.map((cj) => (
                       <option key={cj.id} value={cj.id}>{cj.name}</option>
                     ))}
                   </select>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEstItems((prev) => [
+                      ...prev,
+                      { itemType: 'PART', description: 'New Part / Labour', quantity: 1, unitPrice: 500 },
+                    ])
+                  }
+                  className="text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  + Add Custom Line Item
+                </button>
 
                 <div className="space-y-2 max-h-60 overflow-y-auto">
                   {estItems.map((item, idx) => (
@@ -728,7 +893,7 @@ export default function JobsPage() {
                           next[idx].description = e.target.value;
                           setEstItems(next);
                         }}
-                        className="col-span-7 border border-slate-300 rounded px-2 py-1.5"
+                        className="col-span-6 border border-slate-300 rounded px-2 py-1.5"
                       />
                       <input
                         type="number"
@@ -750,6 +915,14 @@ export default function JobsPage() {
                         }}
                         className="col-span-3 border border-slate-300 rounded px-2 py-1.5"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setEstItems(estItems.filter((_, i) => i !== idx))}
+                        className="col-span-1 text-red-600 hover:text-red-800 font-bold text-center"
+                        title="Remove line item"
+                      >
+                        ×
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -820,6 +993,70 @@ export default function JobsPage() {
                   </button>
                   <button type="submit" className="px-4 py-2 text-sm bg-amber-600 text-white font-medium rounded-lg hover:bg-amber-700">
                     Push to Customer Link
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Issue Spare Part Modal */}
+        {issueJob && (
+          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4">
+              <h2 className="text-lg font-bold text-slate-900">
+                Issue Spare Part ({issueJob.jobNumber})
+              </h2>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const res = await fetch(`/api/jobs/${issueJob.id}/parts`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sparePartId: issuePartId, quantity: Number(issueQty) }),
+                  });
+                  const d = await res.json();
+                  if (res.ok) {
+                    setIssueJob(null);
+                    setMsg(`Part issued! Remaining stock: ${d.remainingStock}`);
+                    loadJobs();
+                  } else {
+                    setMsg(d.error || 'Failed to issue part');
+                  }
+                }}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Select Spare Part</label>
+                  <select
+                    value={issuePartId}
+                    onChange={(e) => setIssuePartId(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  >
+                    {inventoryParts.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.sku}) — Stock: {p.stockQty}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Quantity</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={issueQty}
+                    onChange={(e) => setIssueQty(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button type="button" onClick={() => setIssueJob(null)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">
+                    Cancel
+                  </button>
+                  <button type="submit" className="px-4 py-2 text-sm bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700">
+                    Issue &amp; Deduct Stock
                   </button>
                 </div>
               </form>

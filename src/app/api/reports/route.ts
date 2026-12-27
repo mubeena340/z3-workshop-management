@@ -20,6 +20,7 @@ export async function GET(req: NextRequest) {
         customer: { select: { name: true } },
         technician: { select: { name: true } },
         invoice: { select: { totalAmount: true, paidAmount: true, status: true } },
+        partRequests: { include: { sparePart: { select: { costPrice: true, name: true } } } },
       },
       orderBy: { createdAt: 'desc' },
     }),

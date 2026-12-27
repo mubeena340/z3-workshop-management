@@ -216,58 +216,57 @@ export default function CustomersPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {vehicles.map((v) => (
-            <div key={v.id} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-                    <Car className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="font-bold text-slate-900">{v.registrationNumber}</div>
-                    <div className="text-xs text-slate-500">
-                      {v.make} {v.model} ({v.year}) • {v.fuelType}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded">
-                    {v.currentOdometer.toLocaleString('en-IN')} km
-                  </span>
-                  <button
-                    onClick={() => openEdit(v)}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
-                    title="Edit Vehicle"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(v)}
-                    className="p-1.5 rounded-lg border border-slate-200 text-red-600 hover:bg-red-50"
-                    title="Remove Vehicle"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="text-xs text-slate-600">
-                Owner: <span className="font-medium text-slate-800">{v.customer.name}</span> ({v.customer.phone})
-              </div>
-
-              {v.recurringAlerts.length > 0 && (
-                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
-                    <AlertTriangle className="w-3.5 h-3.5" /> Repeat-Repair Intelligence
-                  </div>
-                  {v.recurringAlerts.map((alert, i) => (
-                    <p key={i} className="text-xs text-amber-900">{alert}</p>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
+        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                <th className="p-4">Customer Name</th>
+                <th className="p-4">Phone Number</th>
+                <th className="p-4">Vehicle Number</th>
+                <th className="p-4">Vehicle Type</th>
+                <th className="p-4">Year</th>
+                <th className="p-4">Fuel</th>
+                <th className="p-4">Odometer</th>
+                <th className="p-4">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 text-slate-700">
+              {vehicles.map((v) => (
+                <tr key={v.id} className="hover:bg-slate-50/70">
+                  <td className="p-4 font-semibold text-slate-900">{v.customer.name}</td>
+                  <td className="p-4">{v.customer.phone}</td>
+                  <td className="p-4 font-semibold text-blue-700">{v.registrationNumber}</td>
+                  <td className="p-4">
+                    <div>{v.make} {v.model}</div>
+                    {v.recurringAlerts.length > 0 && (
+                      <div className="text-[11px] text-amber-700 flex items-center gap-1 mt-0.5">
+                        <AlertTriangle className="w-3 h-3" /> Repeat issue flagged
+                      </div>
+                    )}
+                  </td>
+                  <td className="p-4">{v.year}</td>
+                  <td className="p-4">{v.fuelType}</td>
+                  <td className="p-4 font-medium">{v.currentOdometer.toLocaleString('en-IN')} km</td>
+                  <td className="p-4 flex items-center gap-2">
+                    <button
+                      onClick={() => openEdit(v)}
+                      className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
+                      title="Edit Vehicle"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(v)}
+                      className="p-1.5 rounded-lg border border-slate-200 text-red-600 hover:bg-red-50"
+                      title="Remove Vehicle"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
 
         {/* Add / Edit Vehicle Modal */}

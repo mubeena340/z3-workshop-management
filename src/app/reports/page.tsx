@@ -17,10 +17,12 @@ interface ReportData {
     id: string;
     jobNumber: string;
     currentStage: string;
+    actualHours?: number;
     vehicle: { registrationNumber: string; make: string; model: string };
     customer: { name: string };
     technician: { name: string } | null;
     invoice?: { totalAmount: number; paidAmount: number; status: string } | null;
+    partRequests?: Array<{ quantity: number; sparePart: { costPrice: number; name: string } }>;
   }>;
   serviceHistory?: Array<{
     id: string;
@@ -137,15 +139,23 @@ export default function ReportsPage() {
                     <th className="p-4">Technician</th>
                     <th className="p-4">Stage</th>
                     <th className="p-4">Billed</th>
-                    <th className="p-4">Est. Gross Profit</th>
+                    <th className="p-4">Parts + Labour Cost</th>
+                    <th className="p-4">Gross Profit</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-slate-700">
                   {data.jobs.map((j) => {
                     const billed = j.invoice?.totalAmount || 0;
-                    const estProfit = billed > 0 ? Math.round(billed * 0.42) : 0;
+                    const partsCost = (j.partRequests || []).reduce(
+                      (s, pr) => s + pr.quantity * pr.sparePart.costPrice,
+                      0
+                    );
+                    const labourCost = Math.round((j.actualHours || 0) * 500);
+                    const totalCost = partsCost + labourCost;
+                    const grossProfit = billed - totalCost;
+                    const isLoss = billed > 0 && grossProfit < 0;
                     return (
-                      <tr key={j.id}>
+                      <tr key={j.id} className={isLoss ? 'bg-red-50/70' : ''}>
                         <td className="p-4 font-semibold text-slate-900">{j.jobNumber}</td>
                         <td className="p-4">
                           {j.vehicle.registrationNumber} • {j.vehicle.make} {j.vehicle.model}
@@ -154,8 +164,11 @@ export default function ReportsPage() {
                         <td className="p-4">{j.technician?.name || 'Unassigned'}</td>
                         <td className="p-4 text-xs font-medium">{j.currentStage.replace(/_/g, ' ')}</td>
                         <td className="p-4 font-medium">₹{billed.toLocaleString('en-IN')}</td>
-                        <td className="p-4 font-semibold text-emerald-700">
-                          {estProfit > 0 ? `₹${estProfit.toLocaleString('en-IN')} (42%)` : '—'}
+                        <td className="p-4 text-xs text-slate-600">
+                          ₹{totalCost.toLocaleString('en-IN')} (P: ₹{partsCost} + L: ₹{labourCost})
+                        </td>
+                        <td className={`p-4 font-bold ${isLoss ? 'text-red-600' : 'text-emerald-700'}`}>
+                          {billed > 0 ? `₹${grossProfit.toLocaleString('en-IN')}${isLoss ? ' (LOSS)' : ''}` : '—'}
                         </td>
                       </tr>
                     );

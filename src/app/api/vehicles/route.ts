@@ -4,7 +4,7 @@ import { getSession, hasPermission, logAudit } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   const session = await getSession();
-  if (!session || !hasPermission(session, 'vehicles', 'view')) {
+  if (!session || (!hasPermission(session, 'vehicles', 'view') && !hasPermission(session, 'customers', 'view'))) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 

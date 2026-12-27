@@ -95,7 +95,7 @@ const ROLE_DEFINITIONS = [
     displayName: 'Accountant / Cashier',
     description: 'Generates invoices, records payments, tracks balances, and exports financial reports.',
     permissions: [
-      'dashboard:view', 'customers:view', 'estimates:view',
+      'dashboard:view', 'customers:view', 'vehicles:view', 'estimates:view',
       'billing:view', 'billing:create', 'billing:edit', 'billing:approve', 'billing:export',
       'reports:view', 'reports:export',
     ],
