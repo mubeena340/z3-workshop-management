@@ -14,6 +14,16 @@ interface Vehicle {
   currentOdometer: number;
   customer: { name: string; phone: string };
   recurringAlerts: string[];
+  serviceHistory?: Array<{
+    id: string;
+    jobNumber: string;
+    serviceDate: string;
+    odometer: number;
+    complaints: string;
+    workPerformed: string;
+    partsReplaced: string | null;
+    totalCost: number;
+  }>;
 }
 
 export default function CustomersPage() {
@@ -32,6 +42,7 @@ export default function CustomersPage() {
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [roles, setRoles] = useState<string[]>([]);
   const [permissions, setPermissions] = useState<string[]>([]);
+  const [historyVehicle, setHistoryVehicle] = useState<Vehicle | null>(null);
 
   const can = (mod: string, act: string) =>
     roles.includes('SUPER_ADMIN') || permissions.includes(`${mod}:${act}`);
@@ -239,9 +250,13 @@ export default function CustomersPage() {
                   <td className="p-4">
                     <div>{v.make} {v.model}</div>
                     {v.recurringAlerts.length > 0 && (
-                      <div className="text-[11px] text-amber-700 flex items-center gap-1 mt-0.5">
-                        <AlertTriangle className="w-3 h-3" /> Repeat issue flagged
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setHistoryVehicle(v)}
+                        className="text-[11px] text-amber-700 hover:text-amber-900 underline flex items-center gap-1 mt-0.5 font-medium"
+                      >
+                        <AlertTriangle className="w-3 h-3" /> Repeat issue flagged (View History)
+                      </button>
                     )}
                   </td>
                   <td className="p-4">{v.year}</td>
@@ -439,6 +454,46 @@ export default function CustomersPage() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+        {/* Vehicle Repeat-Repair History Modal */}
+        {historyVehicle && (
+          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-lg w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-bold text-slate-900">
+                  Service History — {historyVehicle.registrationNumber}
+                </h2>
+                <button
+                  onClick={() => setHistoryVehicle(null)}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                >
+                  Close
+                </button>
+              </div>
+              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 space-y-1">
+                {historyVehicle.recurringAlerts.map((a, i) => (
+                  <p key={i} className="text-xs text-amber-900 font-medium">{a}</p>
+                ))}
+              </div>
+              <div className="space-y-3">
+                {!historyVehicle.serviceHistory?.length ? (
+                  <p className="text-xs text-slate-500">No past service history records found.</p>
+                ) : (
+                  historyVehicle.serviceHistory.map((h) => (
+                    <div key={h.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs space-y-1">
+                      <div className="flex justify-between font-semibold text-slate-900">
+                        <span>{h.jobNumber} • {new Date(h.serviceDate).toLocaleDateString('en-IN')}</span>
+                        <span>{h.odometer.toLocaleString('en-IN')} km</span>
+                      </div>
+                      <div><strong>Previous Complaint:</strong> {h.complaints}</div>
+                      <div><strong>Work Performed:</strong> {h.workPerformed}</div>
+                      {h.partsReplaced && <div><strong>Parts Replaced:</strong> {h.partsReplaced}</div>}
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           </div>
         )}
